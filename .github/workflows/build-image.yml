@@ -79,7 +79,6 @@ jobs:
           vuln-type: 'os,library'
           scanners: 'vuln,secret'
           severity: 'CRITICAL,HIGH'
-          trivy-config: '.trivy.yaml'
 
       # 4. Push verified image to GHCR and capture its immutable SHA256 digest
       - name: Push Docker image
