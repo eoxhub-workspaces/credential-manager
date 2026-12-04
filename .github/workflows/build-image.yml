@@ -50,7 +50,7 @@ jobs:
       - name: Test and Lint
         run: |
           docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder pytest -s
-          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder flake8
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder flake8 my_credentials
           docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder mypy my_credentials
           docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder black --check .
 
