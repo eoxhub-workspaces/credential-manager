@@ -13,8 +13,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-        # attestations: write
-      id-token: write
+      id-token: write # Required for keyless Cosign signing
 
     steps:
       - name: Checkout repository
@@ -37,9 +36,24 @@ jobs:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           flavor: |
             latest=false
-            
-      - name: Build Docker image
+
+      # 1. Build the builder stage (contains dev tools) and run tests
+      - name: Build test image (builder target)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: .
+          target: builder
+          load: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main
+
+      - name: Test and Lint
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder make test
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder make lint
+
+      # 2. Build the final runtime image locally first (omitting target builds the final stage)
+      - name: Build production image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
@@ -51,20 +65,40 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main
           cache-to: type=inline
-            
-      - name: Test
-        run: |
-          # NOTE: this is somewhat fragile because it relies on docker compose
-          # using the same image which was built above. Currently a rebuild is done,
-          # but everything is used from cache
-          make test
-          make lint
 
+      # 3. Scan local image with Trivy BEFORE pushing to registry
+      - name: Run Trivy vulnerability and secret scanner
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: ${{ steps.meta.outputs.tags }}
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          scanners: 'vuln,secret'
+          severity: 'CRITICAL,HIGH'
+
+      # 4. Push verified image to GHCR and capture its immutable SHA256 digest
       - name: Push Docker image
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           push: true
+          sbom: false
+          provenance: false
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main
+
+      # 5. Install Cosign and sign the pushed image by its immutable digest
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign container image with Cosign
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          IMAGE_REPO=$(echo "$TAGS" | head -n1 | cut -d':' -f1)
+          cosign sign --yes "${IMAGE_REPO}@${DIGEST}"
