@@ -49,8 +49,10 @@ jobs:
 
       - name: Test and Lint
         run: |
-          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder make test
-          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder make lint
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder pytest -s
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder flake8
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder mypy my_credentials
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder black --check .
 
       # 2. Build the final runtime image locally first (omitting target builds the final stage)
       - name: Build production image
