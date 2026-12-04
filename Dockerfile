@@ -3,7 +3,7 @@ FROM python:3.13-slim AS builder
 WORKDIR /srv/service
 
 # Install build dependencies for C-extensions (needed for cryptography/cffi)
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libffi-dev \
     && rm -rf /var/lib/apt/lists/*
@@ -31,11 +31,13 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PROMETHEUS_MULTIPROC_DIR=/var/tmp/prometheus_multiproc_dir
 
-# Setup prometheus directory and install tini
+# Setup prometheus directory, apply OS security patches, and install tini
 RUN mkdir -p $PROMETHEUS_MULTIPROC_DIR \
     && chown www-data $PROMETHEUS_MULTIPROC_DIR \
     && chmod g+w $PROMETHEUS_MULTIPROC_DIR \
-    && apt-get update && apt-get install -y tini \
+    && apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends tini \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/service
@@ -44,7 +46,8 @@ WORKDIR /srv/service
 COPY --from=builder /srv/service/requirements.txt .
 
 # Install the production-ready requirements
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip setuptools \
+    && pip install --no-cache-dir -r requirements.txt
 
 # Copy application code
 COPY my_credentials ./my_credentials
