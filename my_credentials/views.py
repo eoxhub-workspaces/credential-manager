@@ -43,11 +43,11 @@ async def startup_load_k8s_config():
 
 
 def get_secret_list() -> list:
-    secret_list: k8s_client.V1SecretList = (
-        k8s_client.CoreV1Api().list_namespaced_secret(
-            namespace=current_namespace(),
-            label_selector=f"{MY_SECRETS_LABEL_KEY}={MY_SECRETS_LABEL_VALUE}",
-        )
+    secret_list: (
+        k8s_client.V1SecretList
+    ) = k8s_client.CoreV1Api().list_namespaced_secret(
+        namespace=current_namespace(),
+        label_selector=f"{MY_SECRETS_LABEL_KEY}={MY_SECRETS_LABEL_VALUE}",
     )
 
     return [serialize_secret(secret) for secret in secret_list.items]
@@ -126,9 +126,11 @@ async def credentials_detail(request: Request, credential_name: str = ""):
         return templates.TemplateResponse(
             request=request,
             name=template,
-            context={"request": request,
-                     "secret": secret_data,
-                     "is_new_credential": False},
+            context={
+                "request": request,
+                "secret": secret_data,
+                "is_new_credential": False,
+            },
         )
     else:
         return RedirectResponse(
@@ -239,9 +241,7 @@ async def create_or_update(
 @app.get("/create/", response_class=HTMLResponse)
 async def create_form(request: Request):
     return templates.TemplateResponse(
-        request=request,
-        name="create.html",
-        context={"request": request}
+        request=request, name="create.html", context={"request": request}
     )
 
 
@@ -349,7 +349,9 @@ def add_credential_to_app_env(credentials_name: str, app: str):
         namespace=current_namespace(),
         body=secret,
     )
-    logger.info(f"Secret '{credentials_name}' added to '{app}' as environment variable.")
+    logger.info(
+        f"Secret '{credentials_name}' added to '{app}' as environment variable."
+    )
     return Response(status_code=http.HTTPStatus.NO_CONTENT)
 
 
@@ -368,9 +370,9 @@ def serialize_secret(secret: k8s_client.V1Secret) -> dict:
     return {
         "name": secret.metadata.name,
         "data": B64DecodedAccessDict(secret.data),
-        "annotations": secret.metadata.annotations
-        if secret.metadata.annotations
-        else {},
+        "annotations": (
+            secret.metadata.annotations if secret.metadata.annotations else {}
+        ),
         "type": secret.type if secret.type != "Opaque" else "key-value (Opaque)",
     }
 

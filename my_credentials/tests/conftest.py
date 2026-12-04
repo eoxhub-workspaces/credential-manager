@@ -8,7 +8,6 @@ import pytest
 
 from my_credentials import app
 
-
 USER = "foo-123"
 
 

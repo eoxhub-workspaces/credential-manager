@@ -53,10 +53,7 @@ def mock_secret_delete():
 
 @pytest.fixture()
 def mock_token_check():
-    with mock.patch(
-        "my_credentials.views.check_token",
-        return_value=True
-    ) as mocker:
+    with mock.patch("my_credentials.views.check_token", return_value=True) as mocker:
         yield mocker
 
 
@@ -74,11 +71,7 @@ async def test_credentials_show_no_results_initially(client, mock_token_check):
 
 
 @pytest.mark.asyncio
-async def test_credentials_are_shown(
-    client,
-    secret,
-    mock_token_check
-):
+async def test_credentials_are_shown(client, secret, mock_token_check):
     with do_mock_secret_list(secrets=[secret]):
         response = await client.get("/")
 

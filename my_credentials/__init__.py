@@ -4,7 +4,6 @@ from logging.config import dictConfig
 from fastapi import FastAPI, Request
 from starlette_exporter import PrometheusMiddleware, handle_metrics
 
-
 LOGGING_CONFIG = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -65,5 +64,6 @@ async def log_middle(request: Request, call_next):
 @app.get("/probe")
 def probe():
     return {}
+
 
 import my_credentials.views  # noqa
