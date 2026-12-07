@@ -6,7 +6,7 @@ authors = ["Mirjam Ziselsberger <mirjam.ziselsberger@eox.at>"]
 package-mode = false
 
 [tool.poetry.dependencies]
-python = ">=3.13"
+python = ">=3.14"
 fastapi = { version = ">=0.136.1,<0.137.0", extras = ["all"] }
 uvicorn = { version = ">=0.46.0,<0.47.0", extras = ["standard"] }
 gunicorn = ">=25.3.0,<26.0.0"

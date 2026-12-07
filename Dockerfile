@@ -1,4 +1,4 @@
-FROM python:3.13-slim AS builder
+FROM python:3.14-slim AS builder
 
 WORKDIR /srv/service
 
@@ -24,7 +24,7 @@ RUN poetry export -f requirements.txt --output requirements.txt --without dev
 
 COPY my_credentials ./my_credentials
 
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
@@ -47,7 +47,8 @@ COPY --from=builder /srv/service/requirements.txt .
 
 # Install the production-ready requirements
 RUN pip install --no-cache-dir --upgrade pip setuptools \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip setuptools wheel
 
 # Copy application code
 COPY my_credentials ./my_credentials
