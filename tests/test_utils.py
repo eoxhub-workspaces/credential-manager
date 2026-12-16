@@ -1,4 +1,4 @@
-from my_credentials.utils import mask_private_key
+from eoxhub_credentials_manager.utils import mask_private_key
 
 beginning = "QyNTUxOQAAACA90hws0gjiiAQiSIot"
 middle = "SIotI75OxBCx298ebMxOPpinPJNsOw"
