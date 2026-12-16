@@ -34,7 +34,7 @@ WORKDIR /srv/service
 
 COPY --from=builder /srv/service/.venv /srv/service/.venv
 
-RUN pip uninstall -y setuptools
+RUN pip uninstall -y setuptools wheel pip
 
 # Copy application code
 COPY src/eoxhub_credentials_manager ./src/eoxhub_credentials_manager
