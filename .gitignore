@@ -4,8 +4,12 @@ __pycache__
 .pytest_cache
 *.egg-info
 .mypy_cache
-.pytest_cache
+
+# Virtual environments
+.venv
+
+# Local env variables
+.env
 
 deploy_in_namespace.sh
 localtest.sh
-setup_local_env
