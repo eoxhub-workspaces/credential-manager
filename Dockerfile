@@ -25,11 +25,16 @@ ENV PYTHONUNBUFFERED=1 \
 # Setup prometheus directory
 RUN mkdir -p $PROMETHEUS_MULTIPROC_DIR \
     && chown www-data $PROMETHEUS_MULTIPROC_DIR \
-    && chmod g+w $PROMETHEUS_MULTIPROC_DIR
+    && chmod g+w $PROMETHEUS_MULTIPROC_DIR \
+    && apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/service
 
 COPY --from=builder /srv/service/.venv /srv/service/.venv
+
+RUN pip uninstall -y setuptools
 
 # Copy application code
 COPY src/eoxhub_credentials_manager ./src/eoxhub_credentials_manager
