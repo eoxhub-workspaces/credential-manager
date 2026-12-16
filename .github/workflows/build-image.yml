@@ -49,7 +49,7 @@ jobs:
 
       - name: Test and Lint
         run: |
-          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder uv run pytest tests/ -v --env-file test_environment.env
+          docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder uv run --env-file test_environment.env pytest tests/ -v 
           docker run --rm -v "${{ github.workspace }}:/srv/service" ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:test-builder uv run ruff check .
 
       # 2. Build the final runtime image locally first (omitting target builds the final stage)
