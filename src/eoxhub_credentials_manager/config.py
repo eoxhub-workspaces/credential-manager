@@ -15,4 +15,3 @@ class CredentialsPayload(BaseModel):
 class Config(BaseModel):
     SECRETS_LABEL_KEY: str = os.getenv("SECRETS_LABEL_KEY")
     SECRETS_LABEL_VALUE: str = os.getenv("SECRETS_LABEL_VALUE")
-    SECRETS_LABEL_VALUE_NEW: str = os.getenv("SECRETS_LABEL_VALUE_NEW")
