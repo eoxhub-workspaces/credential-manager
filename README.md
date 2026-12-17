@@ -86,10 +86,10 @@ Protected endpoints call `check_token(request)` to validate `Authorization: Bear
 * **Path:** `POST /create/`
 * **Function:** `handle_create`
 * **Action:**
-* Checks if a secret with the requested `credentials_name` already exists.
-* When `create` is submitted:
-* For `kubernetes.io/ssh-auth`, validates uploaded `ssh_file` or pasted `privatekey` via `validate_and_read_key()` (max 10KB, UTF-8, valid `BEGIN`/`END ... KEY` headers, extensions `.pem`, `.txt`, or none).
-* Delegates secret creation to `create_or_update()` and redirects to `..`.
+  * Checks if a secret with the requested `credentials_name` already exists.
+  * When `create` is submitted:
+  * For `kubernetes.io/ssh-auth`, validates uploaded `ssh_file` or pasted `privatekey` via `validate_and_read_key()` (max 10KB, UTF-8, valid `BEGIN`/`END ... KEY` headers, extensions `.pem`, `.txt`, or none).
+  * Delegates secret creation to `create_or_update()` and redirects to `..`.
 
 
 * Otherwise renders the appropriate type-specific template (`credential_ssh.html`, `credential_dockerconfigjson.html`, or `credential_opaque.html`).
@@ -102,9 +102,9 @@ Protected endpoints call `check_token(request)` to validate `Authorization: Bear
 * **Function:** `credentials_detail`
 * **Auth:** `check_token`
 * **Action:** Reads the secret from Kubernetes, serializes it, and renders the corresponding template:
-* `credential_ssh.html` (with `ssh-privatekey` masked via `mask_private_key()`).
-* `credential_dockerconfigjson.html` (with `.dockerconfigjson` parsed and `auth` base64-decoded).
-* `credential_opaque.html`.
+  * `credential_ssh.html` (with `ssh-privatekey` masked via `mask_private_key()`).
+  * `credential_dockerconfigjson.html` (with `.dockerconfigjson` parsed and `auth` base64-decoded).
+  * `credential_opaque.html`.
 
 
 
@@ -113,7 +113,7 @@ Protected endpoints call `check_token(request)` to validate `Authorization: Bear
 * **Path:** `POST /credentials-detail/{credentials_name}`
 * **Function:** `create_or_update`
 * **Action:**
-* Base64-encodes data based on secret type (`kubernetes.io/ssh-auth`, `kubernetes.io/dockerconfigjson`, or `Opaque` via `CredentialsPayload`).
+  * Base64-encodes data based on secret type (`kubernetes.io/ssh-auth`, `kubernetes.io/dockerconfigjson`, or `Opaque` via `CredentialsPayload`).
 * **Update:** Verifies ownership via `ensure_secret_is_mine()`, sets removed keys to `None` so Kubernetes deletes them, patches the secret, and redirects to `..`.
 * **Create:** Calls `create_namespaced_secret()` and raises an `HTTPException` on Kubernetes `ApiException`.
 
