@@ -15,7 +15,7 @@ Supported Kubernetes Secret types:
 - If the credential has the `cm_readonly` or `cm_keyonly` annotations:
   - Both inputs (`Key` & `Value`) are set to **readonly**.
   - The credential **cannot be deleted**.
-  - 
+    
 ---
 
 # Backend
