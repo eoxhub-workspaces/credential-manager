@@ -6,7 +6,7 @@ import os
 from contextlib import asynccontextmanager
 from typing import cast
 
-from fastapi import FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import FastAPI, HTTPException, Request, Response, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from kubernetes import client as k8s_client
