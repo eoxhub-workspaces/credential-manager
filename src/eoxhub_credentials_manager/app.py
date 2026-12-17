@@ -92,12 +92,9 @@ async def create_form(request: Request):
 
 
 @app.post("/create/")
-async def handle_create(request: Request, ssh_file: UploadFile = None):
+async def handle_create(request: Request, ssh_file: UploadFile | None = None):
     """Handles secret creation form submissions, validates SSH keys if required,
     and renders the appropriate credential template."""
-
-    if not ssh_file:
-        ssh_file = File(None)
 
     form_data = await request.form(max_files=0)
     secret_type = form_data.get("type")
@@ -122,7 +119,7 @@ async def handle_create(request: Request, ssh_file: UploadFile = None):
     if create:
         private_key_content = None
         if secret_type == "kubernetes.io/ssh-auth":
-            if ssh_file.filename:
+            if ssh_file and ssh_file.filename:
                 logger.info("Validate provided ssh-file.")
                 validate_private_key = await validate_and_read_key(ssh_file)
             else:
