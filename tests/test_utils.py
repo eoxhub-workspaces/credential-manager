@@ -1,5 +1,4 @@
-from my_credentials.utils import mask_private_key
-
+from eoxhub_credentials_manager.utils import mask_private_key
 
 beginning = "QyNTUxOQAAACA90hws0gjiiAQiSIot"
 middle = "SIotI75OxBCx298ebMxOPpinPJNsOw"
@@ -11,8 +10,10 @@ m_end = f"{26 * '*'}Cy8H"
 
 
 def compare(content, masked):
-    key = (f"-----BEGIN OPENSSH PRIVATE KEY-----"
-           f"\n{content}\n-----END OPENSSH PRIVATE KEY-----\n")
+    key = (
+        f"-----BEGIN OPENSSH PRIVATE KEY-----"
+        f"\n{content}\n-----END OPENSSH PRIVATE KEY-----\n"
+    )
     masked_key = key.replace(content, masked)
     assert mask_private_key(key) == masked_key
 

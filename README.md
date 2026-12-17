@@ -1,175 +1,183 @@
-# credential-manager
+# EOxHub Credentials Manager
 
-Small CRUD app to allow users to manage their own credentials.
+Small FastAPI CRUD application that allows users to manage their own Kubernetes Secrets within the current namespace.
+
+Supported Kubernetes Secret types:
+- **Key-Value (`Opaque`)** — displayed as `key-value (Opaque)`
+- **SSH Auth (`kubernetes.io/ssh-auth`)** — private key upload or paste with validation and masking
+- **Docker Config (`kubernetes.io/dockerconfigjson`)** — registry credentials (`registry`, `username`, `password`, `auth`)
 
 # Frontend
 
-* Existing Key-Value pairs are displayed.
-* When adding a new Key-Value Pair, the `Key` input is **validated** (alphanumeric, starting with a letter).
-* The `Value` input type is dynamically set to `password` if the credential has a `cm_keyonly` annotation.
-* If the credential has the `cm_readonly` or `cm_keyonly` annotations:
-  * both inputs (`Key` & `Value`) are set to **readonly**
-  * the credential **cannot be deleted**
+- Existing Key-Value pairs are displayed.
+- When adding a new Key-Value pair, the `Key` input is **validated** (alphanumeric, starting with a letter).
+- The `Value` input type is dynamically set to `password` if the credential has a `cm_keyonly` annotation.
+- If the credential has the `cm_readonly` or `cm_keyonly` annotations:
+  - Both inputs (`Key` & `Value`) are set to **readonly**.
+  - The credential **cannot be deleted**.
+  - 
+---
 
 # Backend
 
-## `my_credentials/__init__.py`
+## Structure
 
-Basic **FastAPI** application with several key features related to **monitoring and logging**.
+- `src/eoxhub_credentials_manager/app.py` — FastAPI application, lifespan Kubernetes client initialization, and route handlers.
+- `src/eoxhub_credentials_manager/config.py` — Pydantic `Config` and `CredentialsPayload` models (loads `.env`).
+- `src/eoxhub_credentials_manager/utils.py` — Secret helpers, SSH key validation/masking, namespace lookup, and OIDC/JWT token verification.
 
-### Setup
+## App Setup & Middleware
 
 ```python
-app = FastAPI()
+app = FastAPI(title="EOxHub Credentials Manager", lifespan=lifespan)
 app.add_middleware(PrometheusMiddleware)
 app.add_route("/metrics", handle_metrics)
 ```
-* An instance of the FastAPI application is created.
-* It adds `PrometheusMiddleware` to the application. This middleware automatically collects metrics (like request duration, status codes, and request counts) for your API endpoints.
-* It registers an endpoint at `/metrics` that Prometheus can scrape. The `handle_metrics` function processes and exposes the collected metrics data in a format Prometheus understands.
 
-```python
-if __name__ != "__main__":
-  # ... logging setup ...
-```
-* This block ensures that if the application is run under a production web server like **Gunicorn** (which sets `__name__` to something other than `"__main__"`), it configures the application's logging to use **Gunicorn's existing log handlers and level**. This integrates the application logs seamlessly with the Gunicorn process logs.
+* On startup (`lifespan`), the app loads the Kubernetes config from `KUBECONFIG` (if set), the default kubeconfig, or falls back to in-cluster config.
+* `PrometheusMiddleware` collects request metrics and exposes them at `/metrics`.
+
+## Configuration & Environment Variables
+
+`Config` loads variables from `.env` using `python-dotenv`:
+
+| Variable | Description |
+| --- | --- |
+| `SECRETS_LABEL_KEY` | Kubernetes label key used to scope secrets managed by this app. |
+| `SECRETS_LABEL_VALUE` | Kubernetes label value required on managed secrets. |
+| `KUBECONFIG` | Optional path to a kubeconfig file for local development. |
+| `CREDENTIALS_NAMESPACE` | Optional target Kubernetes namespace. Falls back to `/var/run/secrets/kubernetes.io/serviceaccount/namespace`. |
+| `CRED_ENV` | Set to `LOCAL` to skip OIDC/JWT token validation in `check_token()`. |
+| `OIDC_ISSUER_URL` | Base issuer URL used to fetch `/.well-known/openid-configuration` for JWT verification (required when `CRED_ENV != "LOCAL"`). |
+
+## Authentication
+
+Protected endpoints call `check_token(request)` to validate `Authorization: Bearer <token>` headers using RS256 JWTs and the issuer's JWKS endpoint (cached with TTLs of 900s for JWKS client and 300s for token checks). Token checks are bypassed when `CRED_ENV=LOCAL`.
+
+## Infrastructure Endpoints
+
+* **`GET /probe`** — Health check endpoint returning `{}`.
+* **`GET /metrics`** — Prometheus metrics endpoint.
+
+## API & View Endpoints
+
+### 1. List Credentials (Read All)
+
+* **Path:** `GET /`
+* **Function:** `list_credentials`
+* **Auth:** `check_token`
+* **Action:** Fetches all labeled secrets in the current namespace via `get_secret_list()` and renders `credentials.html`.
+
+### 2. List Credentials API (Read)
+
+* **Path:** `GET /get-credentials` (optional query parameter: `?app=<name>`)
+* **Function:** `list_credentials_api`
+* **Auth:** `check_token`
+* **Action:** Returns serialized `key-value (Opaque)` secrets. If `app` is provided (e.g., `/get-credentials?app=jupyterlab`), filters to secrets annotated with `eoxhub-env-{app}`.
+
+### 3. New Credential Form (Read / Create Flow)
+
+* **Path:** `GET /create/`
+* **Function:** `create_form`
+* **Action:** Renders `create.html`.
+
+### 4. Handle Credential Creation (Write)
+
+* **Path:** `POST /create/`
+* **Function:** `handle_create`
+* **Action:**
+* Checks if a secret with the requested `credentials_name` already exists.
+* When `create` is submitted:
+* For `kubernetes.io/ssh-auth`, validates uploaded `ssh_file` or pasted `privatekey` via `validate_and_read_key()` (max 10KB, UTF-8, valid `BEGIN`/`END ... KEY` headers, extensions `.pem`, `.txt`, or none).
+* Delegates secret creation to `create_or_update()` and redirects to `..`.
 
 
-### Infrastructure Endpoints
-
-```python
-INFRASTRUCTURE_VIEWS = ["/probe", "/metrics"]
-```
-* This list specifies endpoints that are typically used for infrastructure (health checks, monitoring) and should be excluded from the custom logging middleware (to prevent unnecessary log spam).
-
-```python
-@app.get("/probe")
-def probe():
-    return {}
-```
-* This defines a simple **health check** endpoint at `/probe`. It is used by load balancers, container orchestrators (like Kubernetes), or monitoring systems to check if the service is running and responsive.
+* Otherwise renders the appropriate type-specific template (`credential_ssh.html`, `credential_dockerconfigjson.html`, or `credential_opaque.html`).
 
 
-### Custom Logging Middleware
 
-```python
-@app.middleware("http")
-async def log_middle(request: Request, call_next):
-    # ... logging logic ...
-```
-This is a **custom HTTP middleware** that runs for every incoming request.
-  * It records the `start_time` before processing the request.
-  * `response = await call_next(request)` passes the request to the rest of the application/route handlers and waits for the response.
-  * It checks if the requested path is **NOT** in the `INFRASTRUCTURE_VIEWS` list.
-  * If it's a regular request, it calculates the `duration` and logs a structured line containing:
-      * **HTTP Method** (e.g., `GET`)
-      * **URL**
-      * **Duration** in milliseconds (e.g., `duration:15.34ms`)
-      * **Content-Length** of the response
-      * **HTTP Status Code** (e.g., `status:200`)
+### 5. View Credential Detail (Read)
+
+* **Path:** `GET /credentials-detail/{credential_name}`
+* **Function:** `credentials_detail`
+* **Auth:** `check_token`
+* **Action:** Reads the secret from Kubernetes, serializes it, and renders the corresponding template:
+* `credential_ssh.html` (with `ssh-privatekey` masked via `mask_private_key()`).
+* `credential_dockerconfigjson.html` (with `.dockerconfigjson` parsed and `auth` base64-decoded).
+* `credential_opaque.html`.
 
 
------
 
-## `my_credentials/views.py`
+### 6. Create or Update Credential (Write)
 
-**FastAPI** application that acts as a simple web interface for managing **Kubernetes Secrets** within its own namespace.  
-It allows a user to list, view, create, update, and delete secrets that are specifically labeled as belonging to this application.
+* **Path:** `POST /credentials-detail/{credentials_name}`
+* **Function:** `create_or_update`
+* **Action:**
+* Base64-encodes data based on secret type (`kubernetes.io/ssh-auth`, `kubernetes.io/dockerconfigjson`, or `Opaque` via `CredentialsPayload`).
+* **Update:** Verifies ownership via `ensure_secret_is_mine()`, sets removed keys to `None` so Kubernetes deletes them, patches the secret, and redirects to `..`.
+* **Create:** Calls `create_namespaced_secret()` and raises an `HTTPException` on Kubernetes `ApiException`.
 
-### Setup
 
-* `app` (the FastAPI instance) is imported from `my_credentials`
-* **Jinja2** is initialized for server-side HTML rendering, assuming HTML files are located in a `templates` directory.
 
-```python
-MY_SECRETS_LABEL_KEY = "owner"
-MY_SECRETS_LABEL_VALUE = "my-credentials"
-```
-* These constants define the Kubernetes label that all managed secrets must have. This ensures the application only interacts with secrets it is designated to control, preventing accidental modification of other secrets.
+### 7. Toggle App Environment Annotation (Write)
 
-```python
-@app.on_event("startup")
-async def startup_load_k8s_config():
-    # ... logic to load Kubernetes config ...
-```
-* This function runs once when the FastAPI application starts up. It tries to load the Kubernetes configuration, first using a local file (`load_kube_config`) for development, and then falling back to **in-cluster configuration** (`load_incluster_config`) for when the application is running inside a Kubernetes pod.
+* **Path:** `POST /credentials-detail/{credentials_name}/{app}`
+* **Function:** `add_credential_to_app_env`
+* **Action:** Verifies ownership via `ensure_secret_is_mine()`, toggles the `eoxhub-env-{app}` annotation with `update_env_var_annotations()`, patches the secret, and returns `204 No Content`.
 
-### Main Functions
+### 8. Delete Credential (Delete)
 
-`get_secret_list()`
- * Retrieves all `V1Secret` objects in the current namespace.
- * Applies a `label_selector` using `MY_SECRETS_LABEL_KEY=MY_SECRETS_LABEL_VALUE` to **filter** the list, only fetching the secrets managed by the application.
- * Returns a serialized list of secrets.
-
-### Endpoints (Views)
-
-##### 1. List Credentials (Read All)
-
-  * **Path:** `GET /`
-  * **Function:** `list_credentials`
-  * **Action:**
-      * Gets list of secrets.
-      * Renders the `credentials.html` template.
-
-##### 2. List Credentials API (Read)
-
-  * **Path:** `GET /get-credentials?app='''`
-  * **Function:** `list_credentials_api`
-  * **Action:**
-      * Returns filtered list of secrets (query parameter `app`), e.g. `/get-credentials?app=jupyterlab` returns a list with all secrets that have the annotation eoxhub-env-*jupyterlab*
-
-##### 3. View/Edit Credential Form (Read/New)
-
-  * **Paths:** `GET /credentials-detail/{credential_name}` and `GET /credentials-detail/`
-  * **Function:** `credentials_detail`
-  * **Action:**
-      * If `credential_name` is present, it reads the existing Secret using the Kubernetes client and prepares the data for the form.
-      * If `credential_name` is empty, it prepares empty data for creating a **new** secret.
-      * It renders the `credential_detail.html` template, showing the secret's data in an editable form.
-
-##### 4. Create/Update Credential (Write)
-
-  * **Paths:** `POST /credentials-detail/{credentials_name}` and `POST /credentials-detail/`
-  * **Function:** `create_or_update`
-  * **Action:**
-      * It reads the form data submitted by the user and constructs a new `V1Secret` object.
-      * The user-provided secret values are **Base64-encoded**:
-        ```python
-        data={
-            key: base64.b64encode(value.encode()).decode()
-            for key, value in zip(data.secret_key, data.secret_value)
-        }
-        ```
-      * **If it's an update:** Keys that exist in the old secret but are missing in the new data are set to `None`, which is a method to explicitly **delete keys** within the existing Kubernetes Secret object.
-
-##### 5. Delete Credential (Delete)
-
-  * **Path:** `DELETE /credentials-detail/{credentials_name}`
-  * **Function:** `delete_credentials`
-  * **Action:**
-      * It calls `ensure_secret_is_mine` to check ownership first.
-      * It deletes the specified secret using `delete_namespaced_secret`.
-      * It returns an empty response with a **204 No Content** status code, standard for successful deletion.
-
-##### 6. Update Annotation to (not) load secrets as env variables (Write)
-  * **Path:** `POST /credentials-detail/{credentials_name}/{app}`
-  * **Function:** `add_credential_to_app_env`
-  * **Action:**
-      * It updates the annotations of the specified credential with `update_env_var_annotations`.
+* **Path:** `DELETE /credentials-detail/{credentials_name}`
+* **Function:** `delete_credentials`
+* **Action:** Verifies ownership via `ensure_secret_is_mine()`, deletes the secret with `delete_namespaced_secret()`, and returns `204 No Content`.
 
 ---
 
-## Setup for local development & testing:
+# Local Development & Testing
 
-### Setup
+## Option 1: Using `uv` (Recommended)
+
+Install dependencies and create/sync the virtual environment:
 
 ```shell
-python -m venv venv
-. ./venv/bin/activate
-pip install -r requirements.txt
+uv sync
 ```
 
-### Run
+Run the development server:
+
 ```shell
-uvicorn my_credentials:app --reload
+uv run uvicorn eoxhub_credentials_manager.app:app --reload
+```
+
+*(Optionally, export `CRED_ENV=LOCAL`, `CREDENTIALS_NAMESPACE`, and `KUBECONFIG`—or place them in a `.env` file—when running against a local/dev cluster.)*
+
+## Option 2: Using Docker
+
+Build the image:
+
+```shell
+docker build -t eoxhub-credentials-manager .
+```
+
+Run the container with a `.env` file and your local kubeconfig mounted:
+
+```shell
+docker run --rm -p 8080:8080 \
+  --env-file .env \
+  -e KUBECONFIG=</path/to/kube/config> \
+  -v "$HOME/.kube/config:/kube/config:ro" \
+  eoxhub-credentials-manager
+```
+
+Or pass the environment variables directly:
+
+```shell
+docker run --rm -p 8080:8080 \
+  -e CRED_ENV=LOCAL \
+  -e CREDENTIALS_NAMESPACE=<your-namespace> \
+  -e SECRETS_LABEL_KEY=<label-key> \
+  -e SECRETS_LABEL_VALUE=<label-value> \
+  -e KUBECONFIG=</path/to/kube/config> \
+  -v "$HOME/.kube/config:/kube/config:ro" \
+  eoxhub-credentials-manager
 ```

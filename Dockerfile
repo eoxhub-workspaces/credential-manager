@@ -1,59 +1,49 @@
-FROM python:3.13-slim AS builder
+FROM python:3.14-slim AS builder
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /srv/service
 
-# Install build dependencies for C-extensions (needed for cryptography/cffi)
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libffi-dev \
-    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    uv sync --frozen --no-install-project
 
-# Install Poetry and the Export plugin inside the builder
-RUN pip install --no-cache-dir poetry poetry-plugin-export
+COPY . .
 
-# Copy only the files needed for dependency resolution
-COPY pyproject.toml poetry.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen
 
-# Install EVERYTHING (including dev tools) into the builder stage
-# This makes the builder stage ready for pytest, flake8, and mypy
-RUN poetry config virtualenvs.create false \
-    && poetry install --with dev --no-interaction --no-ansi
 
-# Export to requirements.txt
-RUN poetry export -f requirements.txt --output requirements.txt --without dev
-
-COPY my_credentials ./my_credentials
-
-FROM python:3.13-slim
+FROM python:3.14-slim AS runtime
 
 # Set environment variables
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PROMETHEUS_MULTIPROC_DIR=/var/tmp/prometheus_multiproc_dir
 
-# Setup prometheus directory and install tini
+# Setup prometheus directory
 RUN mkdir -p $PROMETHEUS_MULTIPROC_DIR \
     && chown www-data $PROMETHEUS_MULTIPROC_DIR \
     && chmod g+w $PROMETHEUS_MULTIPROC_DIR \
-    && apt-get update && apt-get install -y tini \
+    && apt-get update \
+    && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv/service
 
-# Copy ONLY the requirements file from the builder stage
-COPY --from=builder /srv/service/requirements.txt .
+COPY --from=builder /srv/service/.venv /srv/service/.venv
 
-# Install the production-ready requirements
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip uninstall -y setuptools wheel pip
 
 # Copy application code
-COPY my_credentials ./my_credentials
+COPY src/eoxhub_credentials_manager ./src/eoxhub_credentials_manager
 COPY templates ./templates
 COPY gunicorn.conf.py .
 
-# Use tini as the entrypoint to handle signal forwarding
-ENTRYPOINT ["/usr/bin/tini", "--"]
-
 USER www-data
 
-CMD ["gunicorn", "--bind=[::]:8080", "--config", "gunicorn.conf.py", "--workers=1", "-k", "uvicorn.workers.UvicornWorker", "--log-level=INFO", "my_credentials:app"]
+ENV PATH="/srv/service/.venv/bin:$PATH"
+ENV UV_CACHE_DIR="/tmp/.uv-cache"
+
+CMD ["/srv/service/.venv/bin/gunicorn", "--bind=[::]:8080", "--config", "gunicorn.conf.py", "--workers=1", "-k", "uvicorn.workers.UvicornWorker", "--log-level=INFO", "eoxhub_credentials_manager.app:app"]
