@@ -150,14 +150,14 @@ def mask_private_key(key):
 def check_token(request: Request):
     token = request.headers.get("authorization", "").replace("Bearer ", "")
     if os.getenv("CRED_ENV") != "LOCAL":
-        logger.info("Checking token")
+        logger.debug("Checking token")
         check_token_content(token)
 
 
 @cachetools.cached(cache=cachetools.TTLCache(maxsize=1, ttl=900))
 def get_jwks_client():
     well_known_url = f"{os.getenv('OIDC_ISSUER_URL')}/.well-known/openid-configuration"
-    logger.info(f"{well_known_url=}")
+    logger.debug(f"{well_known_url=}")
     jwks_uri = requests.get(well_known_url).json()["jwks_uri"]
     return jwt.PyJWKClient(jwks_uri)
 
@@ -166,7 +166,7 @@ def get_jwks_client():
 def check_token_content(token):
     jwks_client = get_jwks_client()
     if not token:
-        logger.info("Token missing")
+        logger.warning("Token missing")
         raise HTTPException(status_code=401, detail="Token missing")
     try:
         signing_key = jwks_client.get_signing_key_from_jwt(token)
@@ -193,4 +193,4 @@ def check_token_content(token):
     except jwt.InvalidTokenError as e:
         logger.info(f"Invalid token: {e}")
         raise HTTPException(status_code=401, detail=f"Invalid token: {e}") from e
-    logger.info("Token valid")
+    logger.debug("Token valid")
